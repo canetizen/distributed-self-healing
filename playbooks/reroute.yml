@@ -1,0 +1,26 @@
+---
+# Created by: Mustafa Can Caliskan, Jun 2026
+# Description: Remediation playbook for comms degradation. Clears any injected
+#              network impairment (netem qdisc) inside the target via the
+#              community.docker exec module. Removing an absent qdisc is treated
+#              as success (idempotent).
+
+- name: Clear network impairment on a tactical node
+  hosts: control
+  gather_facts: false
+  vars:
+    target: ""
+  tasks:
+    - name: Assert a target was provided
+      ansible.builtin.assert:
+        that: target | length > 0
+        fail_msg: "no target supplied (-e target=<node>)"
+
+    - name: Remove netem qdisc on {{ target }}
+      community.docker.docker_container_exec:
+        container: "{{ target }}"
+        command: tc qdisc del dev eth0 root
+      register: tc_result
+      failed_when: >
+        tc_result.rc != 0 and 'RTNETLINK' not in (tc_result.stderr | default(''))
+      changed_when: tc_result.rc == 0

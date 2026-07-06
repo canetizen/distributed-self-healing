@@ -1,0 +1,57 @@
+# Created by: Mustafa Can Caliskan, Jun 2026
+# Description: Project metadata, runtime dependencies, and tooling configuration
+#              (ruff + black + pytest) for the GBAD/IAMD closed-loop fault
+#              detection and auto-remediation testbed.
+
+[project]
+name = "distributed-self-healing"
+version = "0.1.0"
+description = "DDS + OpenTelemetry closed-loop fault detection and auto-remediation testbed for a GBAD/IAMD command-and-control tactical backbone."
+requires-python = ">=3.11"
+dependencies = [
+    "cyclonedds>=0.10.2",
+    "opentelemetry-api>=1.27.0",
+    "opentelemetry-sdk>=1.27.0",
+    "opentelemetry-exporter-otlp-proto-grpc>=1.27.0",
+    "opentelemetry-instrumentation>=0.48b0",
+    "docker>=7.1.0",
+    "httpx>=0.27.0",
+    "pyyaml>=6.0.2",
+    "ansible-core>=2.16",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.6.0",
+    "black>=24.8.0",
+    "pytest>=8.3.0",
+]
+
+[tool.black]
+line-length = 88
+target-version = ["py311"]
+extend-exclude = "\\.venv.*"
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+extend-exclude = [".venv-verify", ".venv"]
+
+[tool.ruff.lint]
+# pycodestyle (E, W), pyflakes (F), isort (I), pep8-naming (N), pyupgrade (UP),
+# flake8-bugbear (B) — full PEP8 conformance plus common correctness lints.
+select = ["E", "W", "F", "I", "N", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+    "slow: end-to-end tests that spin up the real DDS stack",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["common", "nodes", "shm", "faultinjector", "demo"]

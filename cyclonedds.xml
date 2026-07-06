@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Created by: Mustafa Can Caliskan, Jun 2026
+  Description: Cyclone DDS configuration for the Docker testbed. The default
+               bridge network does not reliably pass multicast, so discovery is
+               forced to unicast with an explicit peer list. Peers are given as
+               STATIC IPs (matching the docker-compose ipam assignments), not
+               hostnames: Cyclone resolves peer names at startup and aborts hard
+               (SIGSEGV) on an unresolvable name, which races during parallel
+               container start. IPs need no DNS and are race-free.
+-->
+<CycloneDDS xmlns="https://cdds.io/config">
+  <Domain Id="any">
+    <General>
+      <Interfaces>
+        <NetworkInterface autodetermine="true" priority="default" multicast="false"/>
+      </Interfaces>
+      <AllowMulticast>false</AllowMulticast>
+    </General>
+    <Discovery>
+      <ParticipantIndex>auto</ParticipantIndex>
+      <Peers>
+        <Peer Address="172.28.0.11"/>
+        <Peer Address="172.28.0.12"/>
+        <Peer Address="172.28.0.13"/>
+        <Peer Address="172.28.0.14"/>
+      </Peers>
+    </Discovery>
+  </Domain>
+</CycloneDDS>

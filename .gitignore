@@ -1,0 +1,23 @@
+# Created by: Mustafa Can Caliskan, Jun 2026
+# Description: Ignore local tooling config, Python build artifacts, virtual
+#              environments and runtime log/audit output.
+
+# Local editor/agent config + machine-specific notes; not for version control.
+.claude/
+.tmp_claude/
+
+# Python build / cache artifacts
+__pycache__/
+*.py[cod]
+.venv/
+.venv-*/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+
+# Runtime output
+logs/
+audit/
+audit.jsonl

@@ -1,0 +1,132 @@
+# Created by: Mustafa Can Caliskan, Jun 2026
+# Description: Brings up the full GBAD/IAMD testbed on one host: VictoriaMetrics
+#              (observability store), the OpenTelemetry gateway, the three
+#              tactical nodes (sensor/C2/effector), the SHM control plane (node4),
+#              and an on-demand fault injector. A user-defined bridge plus unicast
+#              DDS discovery (cyclonedds.xml) lets the participants find each other.
+
+# Compose project namespace (container/network prefix), independent of the
+# checkout directory name.
+name: distributed-self-healing
+
+x-node-env: &node-env
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+  CYCLONEDDS_URI: file:///app/cyclonedds.xml
+  LOG_DIR: /logs
+
+services:
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:v1.103.0
+    container_name: victoriametrics
+    command: ["-retentionPeriod=1d", "-selfScrapeInterval=5s"]
+    ports:
+      - "8428:8428"
+    networks: [tacnet]
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.110.0
+    container_name: otel-collector
+    command: ["--config=/etc/otel/collector-gateway.yaml"]
+    volumes:
+      - ./otel/collector-gateway.yaml:/etc/otel/collector-gateway.yaml:ro
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+    depends_on: [victoriametrics]
+    networks: [tacnet]
+
+  node1:
+    build: .
+    image: distributed-self-healing:latest
+    container_name: node1
+    command: ["python", "-m", "nodes.sensor"]
+    environment:
+      <<: *node-env
+      NODE_ID: node1
+      TRACK_RATE_HZ: "5"
+      CORRUPT_RATE: "0.0"
+    cap_add: [NET_ADMIN]
+    volumes:
+      - ./logs:/logs
+      - ./cyclonedds.xml:/app/cyclonedds.xml:ro
+    depends_on: [otel-collector]
+    networks:
+      tacnet:
+        ipv4_address: 172.28.0.11
+
+  node2:
+    build: .
+    image: distributed-self-healing:latest
+    container_name: node2
+    command: ["python", "-m", "nodes.c2_tewa"]
+    environment:
+      <<: *node-env
+      NODE_ID: node2
+    cap_add: [NET_ADMIN]
+    volumes:
+      - ./logs:/logs
+      - ./cyclonedds.xml:/app/cyclonedds.xml:ro
+    depends_on: [otel-collector]
+    networks:
+      tacnet:
+        ipv4_address: 172.28.0.12
+
+  node3:
+    build: .
+    image: distributed-self-healing:latest
+    container_name: node3
+    command: ["python", "-m", "nodes.effector"]
+    environment:
+      <<: *node-env
+      NODE_ID: node3
+    cap_add: [NET_ADMIN]
+    volumes:
+      - ./logs:/logs
+      - ./cyclonedds.xml:/app/cyclonedds.xml:ro
+    depends_on: [otel-collector]
+    networks:
+      tacnet:
+        ipv4_address: 172.28.0.13
+
+  node4:
+    build: .
+    image: distributed-self-healing:latest
+    container_name: node4
+    command: ["python", "-m", "shm.detector"]
+    environment:
+      <<: *node-env
+      NODE_ID: node4
+      SHM_AUDIT_LOG: /logs/audit.jsonl
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./logs:/logs
+      - ./cyclonedds.xml:/app/cyclonedds.xml:ro
+    depends_on: [otel-collector, node1, node2, node3]
+    networks:
+      tacnet:
+        ipv4_address: 172.28.0.14
+
+  # On-demand fault injection: `docker compose run --rm injector --target node1 --fault crash`
+  injector:
+    build: .
+    image: distributed-self-healing:latest
+    entrypoint: ["python", "-m", "faultinjector.inject"]
+    environment:
+      <<: *node-env
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./logs:/logs
+      - ./cyclonedds.xml:/app/cyclonedds.xml:ro
+    # The injector opens a DDS participant whose unicast peer list is node1-4;
+    # those must exist or Cyclone aborts on an unresolvable peer. depends_on makes
+    # `docker compose run injector ...` start the whole stack first.
+    depends_on: [node1, node2, node3, node4]
+    networks: [tacnet]
+    profiles: [tools]
+
+networks:
+  tacnet:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16

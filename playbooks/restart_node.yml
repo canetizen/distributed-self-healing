@@ -1,0 +1,23 @@
+---
+# Created by: Mustafa Can Caliskan, Jun 2026
+# Description: Remediation playbook for a crashed/faulted tactical node. Ensures
+#              the target container is running again via the community.docker
+#              module (talks to the Docker daemon over the mounted socket using
+#              the Python SDK; no docker CLI required).
+
+- name: Restart a failed tactical node
+  hosts: control
+  gather_facts: false
+  vars:
+    target: ""
+  tasks:
+    - name: Assert a target was provided
+      ansible.builtin.assert:
+        that: target | length > 0
+        fail_msg: "no target supplied (-e target=<node>)"
+
+    - name: Ensure container {{ target }} is running
+      community.docker.docker_container:
+        name: "{{ target }}"
+        state: started
+        restart: true
